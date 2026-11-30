@@ -74,8 +74,13 @@ public class CreditService {
     }
 
     /**
-     * FR-17: revoke one violation. The automatic blacklist is a separate decision
-     * and is not lifted.
+     * FR-17: revoke one violation and re-apply the automatic threshold.
+     *
+     * <p>
+     * Revoking means the record no longer counts, so the blacklist it triggered is
+     * a derived value and has to be recalculated: once the valid count drops below
+     * the threshold the SYSTEM record is released. Administrator-issued records are
+     * left untouched — this method did not make that decision.
      */
     @Transactional
     public void revoke(long violationId, String reason) {
@@ -85,6 +90,27 @@ public class CreditService {
         require(!flag(v, "revoked"), 409, "记录已撤销");
         credit.revokeViolation(violationId, reason);
         identity.audit((String) admin.get("username"), "REVOKE_VIOLATION", "VIOLATION", violationId, reason);
+        recalculateAutomaticBlacklist(id(v, "user_id"), (String) admin.get("username"));
+    }
+
+    /**
+     * Keeps the automatic blacklist in step with the valid violation count: below
+     * the threshold a SYSTEM record is released and the deadline on the account
+     * falls back to whatever records remain active.
+     */
+    private void recalculateAutomaticBlacklist(long userId, String actor) {
+        var now = LocalDateTime.now(clock);
+        long count = credit.countActiveViolations(userId);
+        if (count >= id(policy.current(), "blacklist_threshold"))
+            return;
+        if (!credit.hasActiveAutomaticBlacklist(userId, now))
+            return;
+
+        credit.releaseActiveAutomaticBlacklist(userId, now, actor,
+            "有效违约降为 " + count + " 次，未达阈值，自动解除");
+        identity.setBlacklistUntil(userId, credit.latestActiveBlacklistEnd(userId, now));
+        identity.audit(actor, "RELEASE_BLACKLIST", "BLACKLIST", userId,
+            "撤销违约后自动解除（有效违约 " + count + " 次）");
     }
 
     /**
