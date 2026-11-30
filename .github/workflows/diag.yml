@@ -11,7 +11,7 @@ jobs:
   diag:
     name: Diag tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: server
@@ -23,32 +23,29 @@ jobs:
           java-version: '17'
           cache: maven
           cache-dependency-path: server/pom.xml
-      - name: Diagnose
+      - name: Run matrix
         run: |
           set +e
-          mvn -B -ntp clean test > /tmp/mvn.log 2>&1
-          echo "mvn exit=$?" >> /tmp/mvn.log
+          : > /tmp/report.log
+          runcase () {
+            echo "########## $1" >> /tmp/report.log
+            mvn -B -ntp clean test "$2" > /tmp/one.log 2>&1
+            echo "exit=$?" >> /tmp/report.log
+            grep -E "Tests run:|<<< (FAILURE|ERROR)|expected:|but was:" /tmp/one.log | head -n 40 >> /tmp/report.log
+            echo >> /tmp/report.log
+          }
+          runcase "A_workflow_alone" "-Dtest=WorkflowIntegrationTest"
+          runcase "B_single_method" "-Dtest=WorkflowIntegrationTest#revokingOneViolationLiftsTheAutomaticBlacklist"
+          runcase "C_feedback_then_workflow" "-Dtest=FeedbackRegressionIntegrationTest,WorkflowIntegrationTest"
           exit 0
-      - name: Publish log
+      - name: Publish
         working-directory: ${{ github.workspace }}
         run: |
-          {
-            echo "===== last 600 lines of mvn output ====="
-            tail -n 600 /tmp/mvn.log
-            echo
-            echo "===== surefire reports with failures ====="
-            for f in server/target/surefire-reports/*.txt; do
-              if [ -f "$f" ] && grep -q "<<< " "$f"; then
-                echo "--- $f"
-                head -c 4000 "$f"
-                echo
-              fi
-            done
-          } > diag-mvn.log 2>&1
-          git config user.name "diag-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp /tmp/report.log diag-mvn.log
+          git config user.name diag-bot
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git checkout --orphan diag-log
           git rm -rf --cached . > /dev/null 2>&1
           git add -f diag-mvn.log
-          git commit -m "diag: mvn output" > /dev/null
+          git commit -m "diag: matrix" > /dev/null
           git push -f origin HEAD:diag-log
