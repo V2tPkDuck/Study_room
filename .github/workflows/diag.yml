@@ -11,7 +11,7 @@ jobs:
   diag:
     name: Diag tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: server
@@ -31,12 +31,20 @@ jobs:
             echo "########## $1" >> /tmp/report.log
             mvn -B -ntp clean test "$2" > /tmp/one.log 2>&1
             echo "exit=$?" >> /tmp/report.log
-            grep -E "Tests run:|<<< (FAILURE|ERROR)|expected:|but was:" /tmp/one.log | head -n 40 >> /tmp/report.log
+            grep -E "Tests run:|<<< (FAILURE|ERROR)|expected:|but was:" /tmp/one.log | head -n 30 >> /tmp/report.log
             echo >> /tmp/report.log
           }
-          runcase "A_workflow_alone" "-Dtest=WorkflowIntegrationTest"
-          runcase "B_single_method" "-Dtest=WorkflowIntegrationTest#revokingOneViolationLiftsTheAutomaticBlacklist"
-          runcase "C_feedback_then_workflow" "-Dtest=FeedbackRegressionIntegrationTest,WorkflowIntegrationTest"
+          echo '########## diff branch vs main (credit/booking)' >> /tmp/report.log
+          git fetch --depth 1 origin main
+          git diff --stat FETCH_HEAD...HEAD -- server/src/studyroom/credit server/src/studyroom/booking server/test >> /tmp/report.log
+          echo >> /tmp/report.log
+          runcase "A_branch_single_method" "-Dtest=WorkflowIntegrationTest#revokingOneViolationLiftsTheAutomaticBlacklist"
+          cd "${GITHUB_WORKSPACE}"
+          git checkout -f FETCH_HEAD
+          echo "########## checked out main: $(git log --oneline -1)" >> /tmp/report.log
+          cd server
+          runcase "D_main_single_method" "-Dtest=WorkflowIntegrationTest#revokingOneViolationLiftsTheAutomaticBlacklist"
+          runcase "E_main_whole_class" "-Dtest=WorkflowIntegrationTest"
           exit 0
       - name: Publish
         working-directory: ${{ github.workspace }}
@@ -47,5 +55,5 @@ jobs:
           git checkout --orphan diag-log
           git rm -rf --cached . > /dev/null 2>&1
           git add -f diag-mvn.log
-          git commit -m "diag: matrix" > /dev/null
+          git commit -m "diag: main control" > /dev/null
           git push -f origin HEAD:diag-log
