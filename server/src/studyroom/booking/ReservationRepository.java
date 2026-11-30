@@ -98,8 +98,13 @@ public class ReservationRepository {
                 "超过签到宽限，等待管理员核查", id);
     }
 
-    List<Map<String, Object>> expiredCheckIns(LocalDateTime now) {
-        return db.list("SELECT * FROM reservations WHERE status='CHECKED_IN' AND end_at<=?", now);
+    /**
+     * Checked-in reservations whose end plus the check-out grace is already behind
+     * {@code threshold}; the caller passes "now - grace" so a late check-out inside
+     * the window is still possible.
+     */
+    List<Map<String, Object>> expiredCheckIns(LocalDateTime threshold) {
+        return db.list("SELECT * FROM reservations WHERE status='CHECKED_IN' AND end_at<=?", threshold);
     }
 
     void autoComplete(long id) {

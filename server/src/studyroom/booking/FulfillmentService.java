@@ -33,8 +33,8 @@ public class FulfillmentService {
 
     /**
      * Auto-fulfilment: a missed check-in becomes PENDING for manual review, never a
-     * direct violation (report V-01). An expired checked-in reservation is
-     * completed.
+     * direct violation (report V-01). A checked-in reservation whose end plus the
+     * check-out grace has passed is completed at its own end time.
      * The task is idempotent: running it twice processes nothing twice.
      */
     @Transactional
@@ -50,7 +50,8 @@ public class FulfillmentService {
                     "超时未签到，转待核查");
             count++;
         }
-        for (var b : reservations.expiredCheckIns(now)) {
+        // Same grace as check-in: a student who is a few minutes late may still check out.
+        for (var b : reservations.expiredCheckIns(now.minusMinutes(id(p, "grace_minutes")))) {
             reservations.autoComplete(id(b, "id"));
             identity.audit("SYSTEM", "AUTO_CHECK_OUT", "RESERVATION", id(b, "id"),
                     "预约到期自动签退");

@@ -120,7 +120,11 @@ public class BookingService {
             }
             case "check-out" -> {
                 require("CHECKED_IN".equals(status), 409, "只有“已签到”的预约可以签退");
-                reservations.checkOut(booking, now.isBefore(end) ? now : end);
+                // Late arrival is a late check-out, not a violation: the same grace as
+                // check-in, and check_out_at keeps the real time instead of being clamped.
+                require(!now.isAfter(end.plusMinutes(id(p, "grace_minutes"))),
+                        409, "已超过签退宽限（结束时间后 " + id(p, "grace_minutes") + " 分钟），不能再签退");
+                reservations.checkOut(booking, now);
             }
             default -> throw new BusinessException(400, "未知操作");
         }
