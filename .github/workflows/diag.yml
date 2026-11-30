@@ -1,0 +1,50 @@
+name: Diag
+
+on:
+  push:
+    branches: [fix/issue-13-late-checkout]
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    name: Diag tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: server/pom.xml
+      - name: Diagnose
+        run: |
+          set +e
+          mvn -B -ntp clean test > /tmp/mvn.log 2>&1
+          code=$?
+          echo "exit=$code" >> $GITHUB_STEP_SUMMARY
+          {
+            echo '### summary lines'
+            echo '```'
+            grep -nE "Tests run:|<<< (FAILURE|ERROR)|\[ERROR\]" /tmp/mvn.log | head -n 60
+            echo '```'
+            echo '### surefire reports with failures'
+            echo '```'
+            for f in target/surefire-reports/*.txt; do
+              if [ -f "$f" ] && grep -q "<<< " "$f"; then
+                echo "--- $f"
+                head -c 3000 "$f"
+                echo
+              fi
+            done
+            echo '```'
+          } >> $GITHUB_STEP_SUMMARY
+          exit $code
