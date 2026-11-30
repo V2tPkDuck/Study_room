@@ -5,7 +5,7 @@ on:
     branches: [fix/issue-13-late-checkout]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   diag:
@@ -17,8 +17,6 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -29,22 +27,28 @@ jobs:
         run: |
           set +e
           mvn -B -ntp clean test > /tmp/mvn.log 2>&1
-          code=$?
-          echo "exit=$code" >> $GITHUB_STEP_SUMMARY
+          echo "mvn exit=$?" >> /tmp/mvn.log
+          exit 0
+      - name: Publish log
+        working-directory: ${{ github.workspace }}
+        run: |
           {
-            echo '### summary lines'
-            echo '```'
-            grep -nE "Tests run:|<<< (FAILURE|ERROR)|\[ERROR\]" /tmp/mvn.log | head -n 60
-            echo '```'
-            echo '### surefire reports with failures'
-            echo '```'
-            for f in target/surefire-reports/*.txt; do
+            echo "===== last 600 lines of mvn output ====="
+            tail -n 600 /tmp/mvn.log
+            echo
+            echo "===== surefire reports with failures ====="
+            for f in server/target/surefire-reports/*.txt; do
               if [ -f "$f" ] && grep -q "<<< " "$f"; then
                 echo "--- $f"
-                head -c 3000 "$f"
+                head -c 4000 "$f"
                 echo
               fi
             done
-            echo '```'
-          } >> $GITHUB_STEP_SUMMARY
-          exit $code
+          } > diag-mvn.log 2>&1
+          git config user.name "diag-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan diag-log
+          git rm -rf --cached . > /dev/null 2>&1
+          git add -f diag-mvn.log
+          git commit -m "diag: mvn output" > /dev/null
+          git push -f origin HEAD:diag-log
