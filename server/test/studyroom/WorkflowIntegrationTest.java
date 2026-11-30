@@ -233,6 +233,91 @@ class WorkflowIntegrationTest {
     }
 
     @Test
+    void revokingOneViolationLiftsTheAutomaticBlacklist() throws Exception {
+        long first = book("alice", s1, now.plusHours(1), now.plusHours(2));
+        long second = book("alice", s2, now.plusHours(2), now.plusHours(3));
+        postAs("/admin/violations", new BookingRequests.Violation(first, "第一次违约"), "admin").andExpect(status().isOk());
+        postAs("/admin/violations", new BookingRequests.Violation(second, "第二次违约"), "admin").andExpect(status().isOk());
+        postAs("/reservations", new BookingRequests.Booking(s3, now.plusHours(3), now.plusHours(4)), "alice")
+            .andExpect(status().isForbidden());
+
+        long revoked = Store.id(db.one("SELECT id FROM violations WHERE reservation_id=?", second), "id");
+        postAs("/admin/violations/" + revoked + "/revoke", new CreditRequests.Reason("核实为误记，撤销该条"), "admin")
+            .andExpect(status().isOk());
+
+        assertThat(db.count("SELECT COUNT(*) FROM violations WHERE user_id=? AND revoked=FALSE", alice)).isEqualTo(1);
+        assertThat(db.count("SELECT COUNT(*) FROM blacklist_records WHERE user_id=? AND active=TRUE", alice)).isZero();
+        assertThat(db.one("SELECT blacklist_until FROM app_users WHERE id=?", alice).get("blacklist_until")).isNull();
+        assertThat(db.count("SELECT COUNT(*) FROM blacklist_records WHERE user_id=? AND release_reason LIKE '%自动解除%'", alice))
+            .isEqualTo(1);
+        assertThat(db.count("SELECT COUNT(*) FROM audit_logs WHERE action='REVOKE_VIOLATION'")).isEqualTo(1);
+        book("alice", s3, now.plusHours(3), now.plusHours(4));
+    }
+
+    @Test
+    void revokingBackToTheThresholdKeepsTheAutomaticBlacklist() throws Exception {
+        // 先占满三个有效预约：达到阈值后账号会被限制，无法再新建
+        long first = book("alice", s1, now.plusHours(1), now.plusHours(2));
+        long second = book("alice", s2, now.plusHours(2), now.plusHours(3));
+        long third = book("alice", s3, now.plusHours(3), now.plusHours(4));
+        postAs("/admin/violations", new BookingRequests.Violation(first, "第一次违约"), "admin").andExpect(status().isOk());
+        postAs("/admin/violations", new BookingRequests.Violation(second, "第二次违约"), "admin").andExpect(status().isOk());
+        postAs("/admin/violations", new BookingRequests.Violation(third, "第三次违约"), "admin").andExpect(status().isOk());
+
+        long revoked = Store.id(db.one("SELECT id FROM violations WHERE reservation_id=?", third), "id");
+        postAs("/admin/violations/" + revoked + "/revoke", new CreditRequests.Reason("撤销一条"), "admin")
+            .andExpect(status().isOk());
+
+        // 3 - 1 = 2，仍然达到阈值，限制继续生效
+        assertThat(db.count("SELECT COUNT(*) FROM violations WHERE user_id=? AND revoked=FALSE", alice)).isEqualTo(2);
+        assertThat(db.count("SELECT COUNT(*) FROM blacklist_records WHERE user_id=? AND active=TRUE", alice)).isEqualTo(1);
+        postAs("/reservations", new BookingRequests.Booking(s4, now.plusHours(4), now.plusHours(5)), "alice")
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void revokingDoesNotLiftAManualBlacklist() throws Exception {
+        long first = book("alice", s1, now.plusHours(1), now.plusHours(2));
+        long second = book("alice", s2, now.plusHours(2), now.plusHours(3));
+        postAs("/admin/users/" + alice + "/blacklist", new CreditRequests.Blacklist(3, "恶意占座"), "admin")
+            .andExpect(status().isOk());
+
+        postAs("/admin/violations", new BookingRequests.Violation(first, "第一次违约"), "admin").andExpect(status().isOk());
+        postAs("/admin/violations", new BookingRequests.Violation(second, "第二次违约"), "admin").andExpect(status().isOk());
+        // 已有手工记录时阈值不再另开一条自动记录
+        assertThat(db.count("SELECT COUNT(*) FROM blacklist_records WHERE user_id=? AND created_by='SYSTEM'", alice)).isZero();
+
+        long revoked = Store.id(db.one("SELECT id FROM violations WHERE reservation_id=?", second), "id");
+        postAs("/admin/violations/" + revoked + "/revoke", new CreditRequests.Reason("撤销一条"), "admin")
+            .andExpect(status().isOk());
+
+        assertThat(db.count("SELECT COUNT(*) FROM blacklist_records WHERE user_id=? AND active=TRUE", alice)).isEqualTo(1);
+        postAs("/reservations", new BookingRequests.Booking(s3, now.plusHours(3), now.plusHours(4)), "alice")
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void theNextViolationTriggersTheBlacklistAgainAfterRevoke() throws Exception {
+        long first = book("alice", s1, now.plusHours(1), now.plusHours(2));
+        postAs("/admin/violations", new BookingRequests.Violation(first, "第一次违约"), "admin").andExpect(status().isOk());
+        long second = book("alice", s2, now.plusHours(2), now.plusHours(3));
+        postAs("/admin/violations", new BookingRequests.Violation(second, "第二次违约"), "admin").andExpect(status().isOk());
+
+        long revoked = Store.id(db.one("SELECT id FROM violations WHERE reservation_id=?", second), "id");
+        postAs("/admin/violations/" + revoked + "/revoke", new CreditRequests.Reason("撤销一条"), "admin")
+            .andExpect(status().isOk());
+        assertThat(db.count("SELECT COUNT(*) FROM blacklist_records WHERE user_id=? AND active=TRUE", alice)).isZero();
+
+        long third = book("alice", s3, now.plusHours(3), now.plusHours(4));
+        postAs("/admin/violations", new BookingRequests.Violation(third, "第三次违约"), "admin").andExpect(status().isOk());
+
+        assertThat(db.count("SELECT COUNT(*) FROM blacklist_records WHERE user_id=? AND active=TRUE", alice)).isEqualTo(1);
+        assertThat(db.count("SELECT COUNT(*) FROM blacklist_records WHERE user_id=? AND created_by='SYSTEM'", alice)).isEqualTo(2);
+        postAs("/reservations", new BookingRequests.Booking(s4, now.plusHours(4), now.plusHours(5)), "alice")
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
     void complaintWithdrawReplyAndReviewWorkflow() throws Exception {
         long id = book("alice", s1, now.plusMinutes(5), now.plusHours(1));
         postAs("/reservations/" + id + "/check-in", Map.of(), "alice").andExpect(status().isOk());
