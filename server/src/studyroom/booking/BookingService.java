@@ -120,7 +120,10 @@ public class BookingService {
             }
             case "check-out" -> {
                 require("CHECKED_IN".equals(status), 409, "只有“已签到”的预约可以签退");
-                reservations.checkOut(booking, now.isBefore(end) ? now : end);
+                // No late check-out at all (Q-08): once the end time is behind us the
+                // sweep has already closed the reservation, so the click is out of window.
+                require(!now.isAfter(end), 409, "预约已结束，由系统按结束时间自动完成签退");
+                reservations.checkOut(booking, now);
             }
             default -> throw new BusinessException(400, "未知操作");
         }
