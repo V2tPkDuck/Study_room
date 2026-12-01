@@ -92,6 +92,7 @@ mvn -B -ntp test
 | `data/`                                | 运行期数据库              | 永不提交；重置时删除                  |
 | `server/target/`、`.idea/`、`.obsidian/` | 构建/IDE 目录           | `.gitignore` 已挡             |
 | `_internal/`                           | 组内工作稿、重构建议、旧 Word 稿 | `.gitignore` 已挡             |
+| 任何密码 / Token / 私钥 | 安全 | 永不提交 |
 
 ## 8 AI 使用约束
 
@@ -104,5 +105,6 @@ mvn -B -ntp test
 
 - 审阅材料：`docx/` 整个目录（含 `evidence/`、`media/`、需求 PDF）。
 - 系统代码：`server/`；可执行包：`app/study-room.jar`（由 `mvn package` 生成，单独放入交付压缩包）。
-- 启动脚本：根目录 `启动系统.cmd`。
+- 发布包：GitHub Release（tag `finale`）附件 `study-room.jar`；下载后放到 `app/study-room.jar`，双击根目录的 `启动系统.cmd` 或执行 `java -jar app\study-room.jar` 即可运行（JDK 17+，无需 Maven）。
+- 启动脚本：根目录 `启动系统.cmd`（默认 8081；源码 `mvn spring-boot:run` 为 8080）。
 - 提交前按 `docx/核对清单.md` 走一遍；在 `docx/基线索引.md` 记录本次基线与用例数。

@@ -30,7 +30,7 @@
 | JDK   | 17 或以上（CI 使用 Temurin 17；本地实测 21） |
 | Maven | 3.9.x                            |
 | 数据库   | H2 2.x 内嵌，无需安装                   |
-| 端口    | 默认 8081                          |
+| 端口    | 源码启动 8080；启动脚本 8081              |
 
 不需要 Node.js、npm、MySQL 或 Docker。
 
@@ -41,7 +41,7 @@ cd /d <仓库路径>\server
 mvn -B -ntp spring-boot:run
 ```
 
-也可以点击"启动系统.cmd"，会在浏览器自动打开诸如 `http://localhost:8080`的页面。首次启动会创建 `data/studyroom-demo.mv.db`，初始化 3 个自习室、72 个座位和演示账号。
+源码启动默认打开 `http://localhost:8080`。也可以双击项目根目录的 `启动系统.cmd`（需先把 jar 放进 `app/`，见第 4 节），脚本默认在 `http://localhost:8081` 打开。首次启动会创建 `data/studyroom-demo.mv.db`，初始化 3 个自习室、72 个座位和演示账号。
 
 ### 3. 演示账号
 
@@ -53,9 +53,27 @@ mvn -B -ntp spring-boot:run
 
 学生账号由管理员在“用户与黑名单”中创建；学生自助注册不在本期范围。
 
-### 4. 打包版（可选）
+### 4. 直接运行发布包（推荐）
 
-仓库不提交 `app/study-room.jar`（构建产物）。需要双击启动时：
+发布包在 GitHub Release：<https://github.com/V2tPkDuck/Study_room/releases/tag/finale>
+
+1. 下载 `study-room.jar`：<https://github.com/V2tPkDuck/Study_room/releases/download/finale/study-room.jar>
+2. 把 jar 放进项目的 `app/` 目录（没有 `app/` 就新建一个），最终路径为 `study-room/app/study-room.jar`。
+3. 双击项目根目录的 `启动系统.cmd`；或在项目根目录执行：
+
+   ```bat
+   java -jar app\study-room.jar
+   ```
+
+4. 浏览器打开 `http://localhost:8081`（`启动系统.cmd` 默认端口）；直接 `java -jar` 时默认是 `http://localhost:8080`。
+
+只需要 JDK 17 或以上，不需要 Maven、MySQL、Node.js 或 Docker。首次启动会创建 `data/studyroom-demo.mv.db`（3 个自习室、72 个座位、演示账号），删除 `data/` 即可重置。
+
+> 如果下载的是 Release 页的 `Source code (zip)`，解压后同样把 `study-room.jar` 放进 `app/` 即可，不需要重新编译。
+
+### 5. 从源码打包（可选）
+
+需要自己构建 jar 时：
 
 ```bat
 cd /d <仓库路径>\server
@@ -64,8 +82,6 @@ copy target\study-room.jar ..\app\
 cd ..
 启动系统.cmd
 ```
-
-如果拿到的是课程交付压缩包且其中已有 `app/study-room.jar`，直接双击 `启动系统.cmd`；脚本会自动寻找 JDK、在 8080 被占用时改用 8081。
 
 ### 5. 复跑测试
 
