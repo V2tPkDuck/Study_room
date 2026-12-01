@@ -9,24 +9,17 @@ permissions:
   contents: write
 
 jobs:
-  apply:
+  cleanup:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: fix/issue-13-late-checkout
 
-      - name: Apply patches
+      - name: Remove temporary patch files
         run: |
-          python3 apply_q08_code.py
-          python3 apply_q08_test.py
-          python3 apply_q08_docs.py
-
-      - name: Commit and push
-        run: |
+          git rm -q apply_q08_code.py apply_q08_test.py apply_q08_docs.py .github/workflows/apply-q08.yml
           git config user.name "apply-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git diff --cached --stat
-          git commit -m "fix(#13): 取消晚签退，签退只在时段内，到点由巡检自动完成"
+          git commit -q -m "chore(#13): 清理临时补丁脚本与工作流"
           git push origin HEAD:fix/issue-13-late-checkout
