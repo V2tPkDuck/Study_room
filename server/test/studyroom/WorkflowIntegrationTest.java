@@ -1,6 +1,10 @@
 package studyroom;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -174,6 +178,52 @@ class WorkflowIntegrationTest {
         book("alice", s3, now.plusHours(3), now.plusHours(4));
         postAs("/reservations", new BookingRequests.Booking(s4, now.plusHours(4), now.plusHours(5)), "alice")
             .andExpect(status().isConflict());
+    }
+
+    /**
+     * TC-09-01：停用座位在座位查询中返回“维护中”且不可预约，重新启用后回到“空闲”。
+     *
+     * <p>这是学生端“停用”文案的输入契约：后端继续返回“维护中”，由前端做展示映射
+     * （接口字段是否改名待 Q-08）。
+     */
+    @Test
+    void disabledSeatIsReportedAsMaintenanceAndNotBookable() throws Exception {
+        assertThat(seatState(s1).path("state").asText()).isEqualTo("空闲");
+        assertThat(seatState(s1).path("bookable").asBoolean()).isTrue();
+
+        db.update("UPDATE seats SET enabled=FALSE WHERE id=?", s1);
+        var disabled = seatState(s1);
+        assertThat(disabled.path("state").asText()).isEqualTo("维护中");
+        assertThat(disabled.path("bookable").asBoolean()).isFalse();
+
+        db.update("UPDATE seats SET enabled=TRUE WHERE id=?", s1);
+        assertThat(seatState(s1).path("state").asText()).isEqualTo("空闲");
+    }
+
+    private JsonNode seatState(long seatId) throws Exception {
+        String body = getAs("/rooms/" + room + "/seats?start=" + now.plusHours(1) + "&end=" + now.plusHours(2), "alice")
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        for (JsonNode node : json.readTree(body)) {
+            if (node.path("id").asLong() == seatId) return node;
+        }
+        throw new AssertionError("座位未在查询结果中: " + seatId);
+    }
+
+    /**
+     * TC-09-02：座位页展示契约——接口的“维护中”显示为“停用”，图例与说明同步。
+     *
+     * <p>前端没有构建步骤，这里直接校验静态资源中的映射与文案，防止文案回退到“维护中”。
+     */
+    @Test
+    void seatPageCopyShowsDisabledInsteadOfMaintenance() throws Exception {
+        Path asset = Path.of("resources/static/booking.js");
+        assertThat(asset).exists();
+        String js = Files.readString(asset, StandardCharsets.UTF_8);
+        assertThat(js).contains("'维护中': '停用'");
+        assertThat(js).contains("seatStateName(s.state)");
+        assertThat(js).contains("<i class=\"disabled\"></i>停用");
+        assertThat(js).contains("不是临时维修");
+        assertThat(js).doesNotContain("<i class=\"disabled\"></i>维护中");
     }
 
     @Test
