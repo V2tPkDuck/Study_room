@@ -497,4 +497,171 @@ class WorkflowIntegrationTest {
             pool.shutdownNow();
         }
     }
+
+    // ---------- 补测：§4 未覆盖的状态机与资源边界 ----------
+
+    /** FR-04：预约开始后不能取消。 */
+    @Test
+    void startedReservationCannotBeCancelled() throws Exception {
+        long id = book("alice", s1, now.plusHours(1), now.plusHours(2));
+        clock.set(now.plusHours(1).plusMinutes(1));
+        postAs("/reservations/" + id + "/cancel", Map.of(), "alice")
+            .andExpect(status().isConflict());
+        assertThat(db.one("SELECT status FROM reservations WHERE id=?", id).get("status"))
+            .isEqualTo("BOOKED");
+    }
+
+    /** FR-06：未签到不能直接签退。 */
+    @Test
+    void checkOutWithoutCheckInIsRejected() throws Exception {
+        long id = book("alice", s1, now.plusMinutes(5), now.plusHours(1));
+        clock.set(now.plusMinutes(10));
+        postAs("/reservations/" + id + "/check-out", Map.of(), "alice")
+            .andExpect(status().isConflict());
+        assertThat(db.one("SELECT status FROM reservations WHERE id=?", id).get("status"))
+            .isEqualTo("BOOKED");
+    }
+
+    /** FR-07：“我的预约”按日期过滤。 */
+    @Test
+    void reservationListFiltersByDate() throws Exception {
+        book("alice", s1, now.plusHours(1), now.plusHours(2));
+        book("alice", s2, now.plusDays(1).withHour(9), now.plusDays(1).withHour(10));
+
+        String today = getAs("/reservations?date=2026-10-29", "alice").andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        String tomorrow = getAs("/reservations?date=2026-10-30", "alice").andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        String dayAfter = getAs("/reservations?date=2026-10-31", "alice").andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+
+        assertThat(json.readTree(today).get("total").asLong()).isEqualTo(1);
+        assertThat(json.readTree(tomorrow).get("total").asLong()).isEqualTo(1);
+        assertThat(json.readTree(dayAfter).get("total").asLong()).isZero();
+    }
+
+    /** FR-12：有座位的自习室不能删除，空自习室可以删除。 */
+    @Test
+    void roomWithSeatsCannotBeDeletedButEmptyRoomCan() throws Exception {
+        mvc.perform(delete("/api/admin/rooms/" + room)
+                .with(user("admin").roles("ADMIN")).with(csrf()))
+            .andExpect(status().isConflict());
+
+        var created = postAs("/admin/rooms", new ResourceRequests.Room(
+                "临时教室", "图书馆", 3, "08:00", "22:00", "临时", true, false), "admin")
+            .andExpect(status().isCreated()).andReturn();
+        long empty = json.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+
+        mvc.perform(delete("/api/admin/rooms/" + empty)
+                .with(user("admin").roles("ADMIN")).with(csrf()))
+            .andExpect(status().isOk());
+        assertThat(db.count("SELECT COUNT(*) FROM rooms WHERE id=?", empty)).isZero();
+    }
+
+    /** FR-16：待核查可以撤销为已取消，且不产生违约。 */
+    @Test
+    void pendingReviewCanBeDismissedWithoutViolation() throws Exception {
+        long id = book("alice", s1, now.plusHours(1), now.plusHours(2));
+        clock.set(now.plusHours(1).plusMinutes(16));
+        assertThat(fulfillment.sweep()).isEqualTo(1);
+        assertThat(db.one("SELECT status FROM reservations WHERE id=?", id).get("status"))
+            .isEqualTo("PENDING");
+
+        postAs("/admin/reservations/" + id + "/dismiss-pending",
+            new BookingRequests.Reason("误判，撤销待核查"), "admin").andExpect(status().isOk());
+
+        assertThat(db.one("SELECT status FROM reservations WHERE id=?", id).get("status"))
+            .isEqualTo("CANCELLED");
+        assertThat(db.count("SELECT COUNT(*) FROM violations WHERE reservation_id=?", id)).isZero();
+        assertThat(db.count("SELECT COUNT(*) FROM audit_logs WHERE action='DISMISS_PENDING' AND target_id=?", id))
+            .isEqualTo(1);
+
+        postAs("/admin/reservations/" + id + "/dismiss-pending",
+            new BookingRequests.Reason("重复撤销"), "admin").andExpect(status().isConflict());
+    }
+
+    /** FR-17：同一条违约不能重复撤销。 */
+    @Test
+    void revokingTheSameViolationTwiceIsRejected() throws Exception {
+        long id = book("alice", s1, now.plusHours(1), now.plusHours(2));
+        postAs("/admin/violations", new BookingRequests.Violation(id, "占座未到"), "admin")
+            .andExpect(status().isOk());
+        long violation = Store.id(db.one("SELECT id FROM violations WHERE reservation_id=?", id), "id");
+
+        postAs("/admin/violations/" + violation + "/revoke",
+            new CreditRequests.Reason("核实误记"), "admin").andExpect(status().isOk());
+        postAs("/admin/violations/" + violation + "/revoke",
+            new CreditRequests.Reason("重复撤销"), "admin").andExpect(status().isConflict());
+
+        assertThat(db.count("SELECT COUNT(*) FROM audit_logs WHERE action='REVOKE_VIOLATION' AND target_id=?",
+                violation)).isEqualTo(1);
+    }
+
+    /** FR-18：管理员新建的学生账号可以真实登录，角色固定为 STUDENT。 */
+    @Test
+    void newStudentAccountCanLogInWithStudentRole() throws Exception {
+        postAs("/admin/users", new ResourceRequests.UserCreate("carol", "卡罗尔", "Password123!"), "admin")
+            .andExpect(status().isCreated());
+
+        var login = mvc.perform(post("/api/auth/login").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"carol\",\"password\":\"Password123!\"}"))
+            .andExpect(status().isOk()).andReturn();
+        var session = (MockHttpSession) login.getRequest().getSession(false);
+
+        mvc.perform(get("/api/auth/me").session(session))
+            .andExpect(jsonPath("$.username").value("carol"))
+            .andExpect(jsonPath("$.role").value("STUDENT"));
+    }
+
+    /** FR-19：手工黑名单记录保留原因、起止时间与操作人。 */
+    @Test
+    void manualBlacklistRecordsWindowAndOperator() throws Exception {
+        postAs("/admin/users/" + alice + "/blacklist", new CreditRequests.Blacklist(3, "恶意占座"), "admin")
+            .andExpect(status().isOk());
+
+        var record = db.one("SELECT * FROM blacklist_records WHERE user_id=? AND active=TRUE", alice);
+        assertThat(record.get("reason")).isEqualTo("恶意占座");
+        assertThat(record.get("created_by")).isEqualTo("admin");
+        assertThat(Store.time(record, "start_at")).isEqualTo(now);
+        assertThat(Store.time(record, "end_at")).isEqualTo(now.plusDays(3));
+
+        postAs("/reservations", new BookingRequests.Booking(s1, now.plusHours(1), now.plusHours(2)), "alice")
+            .andExpect(status().isForbidden());
+    }
+
+    /** FR-22：回复投诉会刷新更新时间并保留回复内容。 */
+    @Test
+    void complaintReplyRefreshesUpdatedAt() throws Exception {
+        var created = postAs("/complaints",
+            new FeedbackRequests.Complaint(null, "灯光", "自习区偏暗"), "alice")
+            .andExpect(status().isCreated()).andReturn();
+        long complaint = json.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+        var before = Store.time(db.one("SELECT created_at FROM complaints WHERE id=?", complaint), "created_at");
+
+        clock.set(now.plusMinutes(5));
+        putAs("/admin/complaints/" + complaint,
+            new FeedbackRequests.Reply("RESOLVED", "已更换灯管", "PENDING"), "admin")
+            .andExpect(status().isOk());
+
+        var row = db.one("SELECT status,reply,updated_at FROM complaints WHERE id=?", complaint);
+        assertThat(row.get("status")).isEqualTo("RESOLVED");
+        assertThat(row.get("reply")).isEqualTo("已更换灯管");
+        assertThat(Store.time(row, "updated_at")).isAfter(before);
+    }
+
+    /** FR-23/24：统计接口返回 7 日趋势，末位是今天。 */
+    @Test
+    void statsExposeSevenDayTrend() throws Exception {
+        book("alice", s1, now.plusHours(1), now.plusHours(2));
+
+        String body = getAs("/admin/stats", "admin").andExpect(status().isOk())
+            .andExpect(jsonPath("$.trend.length()").value(7))
+            .andExpect(jsonPath("$.trend[6].date").value("2026-10-29"))
+            .andExpect(jsonPath("$.rooms.length()").value(1))
+            .andReturn().getResponse().getContentAsString();
+
+        assertThat(json.readTree(body).get("trend").get(6).get("bookings").asLong()).isEqualTo(1);
+        assertThat(json.readTree(body).get("today_bookings").asLong()).isEqualTo(1);
+    }
 }

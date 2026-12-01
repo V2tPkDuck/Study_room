@@ -4,7 +4,7 @@ cd /d "%~dp0"
 title Study Room Demo
 
 set "PORT=%~1"
-if "%PORT%"=="" set "PORT=8080"
+if "%PORT%"=="" set "PORT=8081"
 set "JAR=app\study-room.jar"
 
 rem If 8080 is already used and no port was passed, try 8081.
