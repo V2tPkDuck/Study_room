@@ -50,7 +50,8 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, HttpSessionSecurityContextRepository repository) throws Exception {
         return http.authorizeHttpRequests(auth -> auth
-                .requestMatchers("/", "/index.html", "/app.js", "/styles.css", "/favicon.svg", "/error",
+                .requestMatchers("/", "/index.html", "/core.js", "/booking.js", "/credit.js",
+                    "/feedback.js", "/resource.js", "/styles.css", "/favicon.svg", "/error",
                     "/api/auth/csrf", "/api/auth/login", "/api/health").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated())
