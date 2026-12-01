@@ -647,6 +647,7 @@ tr:last-child td { border-bottom: 0; }
 .legend .booked { background: rgba(56, 189, 248, .5); border-color: rgba(56, 189, 248, .8); }
 .legend .inuse { background: rgba(251, 191, 36, .5); border-color: rgba(251, 191, 36, .8); }
 .legend .disabled { background: rgba(251, 113, 133, .45); border-color: rgba(251, 113, 133, .8); }
+.legend-note { margin: 8px 0 0; font-size: 11px; color: var(--faint); }
 .booking-aside { align-self: start; position: sticky; top: 86px; }
 .detail {
   display: flex;

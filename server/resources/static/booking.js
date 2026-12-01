@@ -1,5 +1,10 @@
 /* ---------------- 座位与预约 ---------------- */
 
+/* 座位状态展示名：接口的 state 仍返回“维护中”，学生端与后台统一显示“停用”。
+   后端字段是否改名待 Q-08 决定，这里只做展示映射，不动接口契约。 */
+const seatStateNames = { '维护中': '停用' };
+const seatStateName = value => seatStateNames[value] || value;
+
 function defaultRange() {
   if (state.start && state.end) return;
   const now = campusNow();
@@ -103,7 +108,7 @@ async function loadSeats() {
             return `<button type="button" class="seat ${cls} ${s.id === Number(state.selected) ? 'selected' : ''}"
               data-action="pick-seat" data-id="${s.id}" ${s.bookable ? '' : 'disabled'}>
               <span>${escapeHtml(s.code)}</span>
-              <small>${escapeHtml(s.state)}${s.has_power ? ' · 电源' : ''}</small>
+              <small>${escapeHtml(seatStateName(s.state))}${s.has_power ? ' · 电源' : ''}</small>
             </button>`;
           }).join('')}
         </div>
@@ -111,8 +116,9 @@ async function loadSeats() {
           <span><i class="free"></i>空闲</span>
           <span><i class="booked"></i>已预约</span>
           <span><i class="inuse"></i>使用中</span>
-          <span><i class="disabled"></i>维护中</span>
+          <span><i class="disabled"></i>停用</span>
         </div>
+        <p class="legend-note">“停用”表示管理员在“自习室与座位”中关闭了该座位或自习室，不是临时维修。</p>
       </section>
       <aside class="panel booking-aside">
         <h3>${isAdmin() ? '座位详情' : '本次预约'}</h3>
