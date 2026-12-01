@@ -99,9 +99,8 @@ public class ReservationRepository {
     }
 
     /**
-     * Checked-in reservations whose end plus the check-out grace is already behind
-     * {@code threshold}; the caller passes "now - grace" so a late check-out inside
-     * the window is still possible.
+     * Checked-in reservations whose end time is already behind {@code threshold};
+     * the sweep passes "now" because check-out has no grace window (Q-08).
      */
     List<Map<String, Object>> expiredCheckIns(LocalDateTime threshold) {
         return db.list("SELECT * FROM reservations WHERE status='CHECKED_IN' AND end_at<=?", threshold);

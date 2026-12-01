@@ -196,52 +196,51 @@ class WorkflowIntegrationTest {
     }
 
     @Test
-    void lateCheckOutWithinTheGraceWindowRecordsTheRealTime() throws Exception {
+    void checkOutShortlyBeforeTheEndRecordsTheRealTime() throws Exception {
         long id = book("alice", s1, now.plusHours(1), now.plusHours(2));
         clock.set(now.plusMinutes(60));
         postAs("/reservations/" + id + "/check-in", Map.of(), "alice").andExpect(status().isOk());
 
-        clock.set(now.plusMinutes(125)); // 结束（11:00）5 分钟后才签退
+        clock.set(now.plusMinutes(115)); // 结束（11:00）前 5 分钟
         postAs("/reservations/" + id + "/check-out", Map.of(), "alice").andExpect(status().isOk());
 
         var row = db.one("SELECT status,check_out_at FROM reservations WHERE id=?", id);
         assertThat(row.get("status")).isEqualTo("COMPLETED");
-        // 记真实签退时间，而不是被夹到 end_at 上假装准时
-        assertThat(Store.time(row, "check_out_at")).isEqualTo(now.plusMinutes(125));
+        assertThat(Store.time(row, "check_out_at")).isEqualTo(now.plusMinutes(115));
         assertThat(db.count("SELECT COUNT(*) FROM violations WHERE reservation_id=?", id)).isZero();
     }
 
     @Test
-    void lateCheckOutBeyondTheGraceWindowIsRejected() throws Exception {
+    void checkOutAfterTheEndIsRejected() throws Exception {
         long id = book("alice", s2, now.plusHours(1), now.plusHours(2));
         clock.set(now.plusMinutes(60));
         postAs("/reservations/" + id + "/check-in", Map.of(), "alice").andExpect(status().isOk());
 
-        clock.set(now.plusMinutes(140)); // 结束（11:00）20 分钟后
+        clock.set(now.plusMinutes(125)); // 结束（11:00）5 分钟后
         postAs("/reservations/" + id + "/check-out", Map.of(), "alice").andExpect(status().isConflict());
-        // 宽限已过，这一单留给巡检收尾，学生自己签不了
+        // 没有晚签退这个说法，这一单留给巡检收尾
         assertThat(db.one("SELECT status FROM reservations WHERE id=?", id).get("status")).isEqualTo("CHECKED_IN");
     }
 
     @Test
-    void sweepLeavesALateCheckOutOpenInsideTheGraceWindow() throws Exception {
+    void sweepLeavesAReservationAloneBeforeTheEnd() throws Exception {
         long id = book("alice", s3, now.plusHours(1), now.plusHours(2));
         clock.set(now.plusMinutes(60));
         postAs("/reservations/" + id + "/check-in", Map.of(), "alice").andExpect(status().isOk());
 
-        clock.set(now.plusMinutes(125));
+        clock.set(now.plusMinutes(115));
         assertThat(fulfillment.sweep()).isZero();
         assertThat(db.one("SELECT status FROM reservations WHERE id=?", id).get("status")).isEqualTo("CHECKED_IN");
         postAs("/reservations/" + id + "/check-out", Map.of(), "alice").andExpect(status().isOk());
     }
 
     @Test
-    void sweepClosesTheReservationAfterTheGraceWindow() throws Exception {
+    void sweepCompletesTheReservationAtTheEndTime() throws Exception {
         long id = book("alice", s4, now.plusHours(1), now.plusHours(2));
         clock.set(now.plusMinutes(60));
         postAs("/reservations/" + id + "/check-in", Map.of(), "alice").andExpect(status().isOk());
 
-        clock.set(now.plusMinutes(136)); // 结束（11:00）16 分钟后
+        clock.set(now.plusMinutes(120)); // 正好 11:00
         assertThat(fulfillment.sweep()).isEqualTo(1);
 
         var row = db.one("SELECT status,check_out_at FROM reservations WHERE id=?", id);
