@@ -3,12 +3,23 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070b14">
   <title>智慧自习室预约与管理系统（课程 Demo）</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
-  <script defer src="/app.js"></script>
+  <script defer src="/core.js"></script>
+  <script defer src="/booking.js"></script>
+  <script defer src="/credit.js"></script>
+  <script defer src="/feedback.js"></script>
+  <script defer src="/resource.js"></script>
 </head>
 <body>
+  <div class="ambient" aria-hidden="true">
+    <span class="orb orb-cyan"></span>
+    <span class="orb orb-violet"></span>
+    <span class="orb orb-emerald"></span>
+    <i class="grid"></i>
+  </div>
   <div id="app"><div class="loading">正在加载系统……</div></div>
 
   <dialog id="modal">
