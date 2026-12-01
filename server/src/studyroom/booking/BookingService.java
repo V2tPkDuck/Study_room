@@ -56,7 +56,8 @@ public class BookingService {
         require(start.isBefore(end), 400, "结束时间应晚于开始时间");
         require(!start.isBefore(now), 400, "不能预约过去的时间");
         require(start.toLocalDate().equals(end.toLocalDate()), 400, "预约不能跨天");
-        require(!start.toLocalDate().isAfter(now.toLocalDate().plusDays(id(p, "max_days"))),
+        // max_days counts the bookable dates, today included: the last one is today + max_days - 1.
+        require(!start.toLocalDate().isAfter(now.toLocalDate().plusDays(id(p, "max_days") - 1)),
                 400, "超出可预约日期范围");
         long seconds = Duration.between(start, end).getSeconds();
         require(seconds >= 900 && seconds <= id(p, "max_hours") * 3600,

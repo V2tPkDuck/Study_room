@@ -177,6 +177,15 @@ class WorkflowIntegrationTest {
     }
 
     @Test
+    void bookingWindowIsSevenDatesIncludingToday() throws Exception {
+        // 今天 10-29：第 7 天是 11-04，第 8 天是 11-05
+        book("alice", s1, now.plusDays(6).withHour(14), now.plusDays(6).withHour(15));
+        postAs("/reservations", new BookingRequests.Booking(s2,
+                now.plusDays(7).withHour(14), now.plusDays(7).withHour(15)), "alice")
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void cancelCheckInAndCheckOutFollowTheStateMachine() throws Exception {
         long id = book("alice", s1, now.plusMinutes(5), now.plusHours(1));
         postAs("/reservations/" + id + "/check-in", Map.of(), "alice").andExpect(status().isOk());
