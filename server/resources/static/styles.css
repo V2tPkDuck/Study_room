@@ -156,6 +156,7 @@ p { line-height: 1.7; }
 }
 .auth-card > .muted { margin-bottom: 22px; }
 .auth-card .button { width: 100%; margin-top: 8px; padding: 12px; }
+.auth-card .check { margin: -5px 0 13px; }
 .auth-note {
   margin-top: 22px;
   padding: 14px;

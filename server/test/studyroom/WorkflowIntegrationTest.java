@@ -210,7 +210,8 @@ class WorkflowIntegrationTest {
     }
 
     /**
-     * TC-09-02：座位页展示契约——接口的“维护中”显示为“停用”，图例与说明同步。
+     * TC-09-02：座位页展示契约——接口的“维护中”显示为“停用”，图例与说明同步；
+     * 当前已签到且未到期的座位用 occupied 字段实时标为“使用中”。
      *
      * <p>前端没有构建步骤，这里直接校验静态资源中的映射与文案，防止文案回退到“维护中”。
      */
@@ -224,6 +225,9 @@ class WorkflowIntegrationTest {
         assertThat(js).contains("<i class=\"disabled\"></i>停用");
         assertThat(js).contains("不是临时维修");
         assertThat(js).doesNotContain("<i class=\"disabled\"></i>维护中");
+        assertThat(js).contains("Number(s.occupied) > 0");
+        assertThat(js).contains("inUseNow ? 'inuse'");
+        assertThat(js).contains("黄色“使用中”表示此刻正在使用");
     }
 
     @Test

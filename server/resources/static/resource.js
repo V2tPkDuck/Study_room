@@ -48,13 +48,15 @@ async function adminDashboard() {
 
 // FR-07/08/09：学生个人预约、违约和评价入口。
 async function studentDashboard() {
-  const [rooms, result, policy, violations, me] = await Promise.all([
-    api('/rooms'), api('/reservations?size=5'), api('/policy'), api('/violations'), api('/auth/me')
+  const [result, policy, violations, me, booked, checkedIn] = await Promise.all([
+    api('/reservations?size=5'), api('/policy'), api('/violations'), api('/auth/me'),
+    api('/reservations?status=BOOKED&size=1'), api('/reservations?status=CHECKED_IN&size=1')
   ]);
   if (state.view !== 'dashboard') return;
   state.user = me;
 
-  const upcoming = result.items.filter(r => ['BOOKED', 'CHECKED_IN'].includes(r.status)).length;
+  // “待使用”按状态总数统计；只过滤最近 5 条记录会漏掉更早的有效预约。
+  const upcoming = booked.total + checkedIn.total;
   const activeViolations = violations.filter(v => !v.revoked).length;
   const blacklisted = me.blacklist_until && new Date(me.blacklist_until) > campusNow();
 
@@ -74,11 +76,6 @@ async function studentDashboard() {
       <div class="panel-head"><h2>最近的预约</h2>${button('查看全部', 'go-bookings')}</div>
       ${bookingTable(result.items, false)}
     </section>`;
-
-  requestAnimationFrame(() => {
-    const chart = document.getElementById('student-chart');
-    if (chart) drawChart('student-chart', rooms.map(r => r.name), [rooms.map(() => 0)], 'bar');
-  });
 }
 
 /* ---------------- 简单图表 ---------------- */
@@ -402,4 +399,3 @@ registerActions({
     seatModal(state.seats.find(item => item.id === Number(id)), state.roomId);
   }
 });
-
