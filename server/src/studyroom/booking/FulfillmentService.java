@@ -2,9 +2,11 @@ package studyroom.booking;
 
 import java.time.*;
 import java.util.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import studyroom.credit.CreditService;
+import studyroom.platform.AuditEvent;
 import studyroom.platform.IdentityService;
 import studyroom.platform.PolicyService;
 import studyroom.platform.Store;
@@ -20,15 +22,17 @@ public class FulfillmentService {
     private final CreditService credit;
     private final PolicyService policyService;
     private final ReservationRepository reservations;
+    private final ApplicationEventPublisher events;
 
     public FulfillmentService(Store db, IdentityService identity, Clock clock, CreditService credit,
-            PolicyService policyService, ReservationRepository reservations) {
+            PolicyService policyService, ReservationRepository reservations, ApplicationEventPublisher events) {
         this.db = db;
         this.identity = identity;
         this.clock = clock;
         this.credit = credit;
         this.policyService = policyService;
         this.reservations = reservations;
+        this.events = events;
     }
 
     /**
@@ -46,16 +50,16 @@ public class FulfillmentService {
 
         for (var b : reservations.noShowCandidates(now.minusMinutes(id(p, "grace_minutes")), now)) {
             reservations.toPending(id(b, "id"));
-            identity.audit("SYSTEM", "PENDING_NO_CHECK_IN", "RESERVATION", id(b, "id"),
-                    "超时未签到，转待核查");
+            events.publishEvent(new AuditEvent("SYSTEM", "PENDING_NO_CHECK_IN", "RESERVATION", id(b, "id"),
+                    "超时未签到，转待核查"));
             count++;
         }
         // Check-out has no grace window (Q-08): a checked-in reservation is closed at
         // its own end time, so the threshold is simply now.
         for (var b : reservations.expiredCheckIns(now)) {
             reservations.autoComplete(id(b, "id"));
-            identity.audit("SYSTEM", "AUTO_CHECK_OUT", "RESERVATION", id(b, "id"),
-                    "预约到期自动签退");
+            events.publishEvent(new AuditEvent("SYSTEM", "AUTO_CHECK_OUT", "RESERVATION", id(b, "id"),
+                    "预约到期自动签退"));
             count++;
         }
         return count;
@@ -75,10 +79,12 @@ public class FulfillmentService {
         if (violation) {
             reservations.toViolated(booking, reason);
             credit.record(id(b, "user_id"), booking, "AUTO", reason, (String) admin.get("username"));
-            identity.audit((String) admin.get("username"), "CONFIRM_NO_CHECK_IN", "RESERVATION", booking, reason);
+            events.publishEvent(new AuditEvent((String) admin.get("username"), "CONFIRM_NO_CHECK_IN",
+                    "RESERVATION", booking, reason));
         } else {
             reservations.toCancelled(booking, reason);
-            identity.audit((String) admin.get("username"), "DISMISS_PENDING", "RESERVATION", booking, reason);
+            events.publishEvent(new AuditEvent((String) admin.get("username"), "DISMISS_PENDING",
+                    "RESERVATION", booking, reason));
         }
     }
 
@@ -98,7 +104,7 @@ public class FulfillmentService {
         reservations.toViolatedManually(input.reservationId(), LocalDateTime.now(clock), input.reason());
         credit.record(id(b, "user_id"), input.reservationId(), "MANUAL", input.reason(),
                 (String) admin.get("username"));
-        identity.audit((String) admin.get("username"), "MANUAL_VIOLATION", "RESERVATION",
-                input.reservationId(), input.reason());
+        events.publishEvent(new AuditEvent((String) admin.get("username"), "MANUAL_VIOLATION", "RESERVATION",
+                input.reservationId(), input.reason()));
     }
 }

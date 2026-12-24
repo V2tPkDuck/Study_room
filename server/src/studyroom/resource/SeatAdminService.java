@@ -1,7 +1,9 @@
 package studyroom.resource;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import studyroom.platform.AuditEvent;
 import studyroom.platform.IdentityService;
 import studyroom.platform.Store;
 import static studyroom.platform.BusinessException.require;
@@ -15,11 +17,14 @@ public class SeatAdminService {
     private final Store db;
     private final IdentityService identity;
     private final ResourceRepository rooms;
+    private final ApplicationEventPublisher events;
 
-    public SeatAdminService(Store db, IdentityService identity, ResourceRepository rooms) {
+    public SeatAdminService(Store db, IdentityService identity, ResourceRepository rooms,
+            ApplicationEventPublisher events) {
         this.db = db;
         this.identity = identity;
         this.rooms = rooms;
+        this.events = events;
     }
 
     @Transactional
@@ -37,7 +42,8 @@ public class SeatAdminService {
                     409, "座位仍有有效预约，请先处理预约");
             rooms.updateSeat(seatId, input);
         }
-        identity.audit((String) admin.get("username"), "SAVE_SEAT", "SEAT", seatId, input.code());
+        events.publishEvent(new AuditEvent((String) admin.get("username"), "SAVE_SEAT", "SEAT", seatId,
+                input.code()));
         return seatId;
     }
 
@@ -49,7 +55,7 @@ public class SeatAdminService {
         require(rooms.countReservationsOfSeat(seatId) == 0,
                 409, "座位已有预约历史，请使用停用功能");
         rooms.deleteSeat(seatId);
-        identity.audit((String) admin.get("username"), "DELETE_RESOURCE", "SEAT", seatId,
-                "删除无历史记录的资源");
+        events.publishEvent(new AuditEvent((String) admin.get("username"), "DELETE_RESOURCE", "SEAT", seatId,
+                "删除无历史记录的资源"));
     }
 }

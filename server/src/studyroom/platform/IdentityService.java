@@ -10,8 +10,8 @@ import static studyroom.platform.BusinessException.require;
  * Identity gate shared by every business slice.
  *
  * <p>It answers two questions for a use case: who is calling, and is that caller
- * an enabled student or an administrator. It is also the single place that
- * writes audit_logs, so a controller cannot create an audit trail on its own.
+ * an enabled student or an administrator. Audit writes are handled separately
+ * by the audit module listening to {@link AuditEvent}.
  */
 @Service
 public class IdentityService {
@@ -19,11 +19,8 @@ public class IdentityService {
     public static final String PUBLIC_FIELDS = "id,username,display_name,role,enabled,blacklist_until,created_at";
 
     private final Store db;
-    private final AuditService audit;
-
-    public IdentityService(Store db, AuditService audit) {
+    public IdentityService(Store db) {
         this.db = db;
-        this.audit = audit;
     }
 
     /** Returns the enabled account behind the current session, or throws 401/403. */
@@ -43,11 +40,6 @@ public class IdentityService {
         return user;
     }
 
-    /** Backwards-compatible entry point; the SQL lives in {@link AuditService}. */
-    public void audit(String actor, String action, String type, Long id, String detail) {
-        audit.audit(actor, action, type, id, detail);
-    }
-    
     public void setBlacklistUntil(long userId, LocalDateTime end) {
         db.update("UPDATE app_users SET blacklist_until=? WHERE id=?", end, userId);
     }

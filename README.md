@@ -125,14 +125,14 @@ study-room/
 ├─ server/
 │  ├─ pom.xml
 │  ├─ resources/                # application.yml、schema.sql、static/
-│  ├─ src/studyroom/            # platform / booking / credit / feedback / resource
+│  ├─ src/studyroom/            # platform / booking / credit / feedback / resource / audit
 │  └─ test/studyroom/           # 4 个测试类 + 62 份快照
 ├─ README.md
 └─ CONTRIBUTING.md
 ```
 
 - 源码包名是短名 `studyroom`，不是 `edu/campus/study`。
-- 后端按 `booking`、`credit`、`feedback`、`resource`、`platform` 五个包组织；前端是 `core.js` + 四个域脚本。
+- 后端按 `booking`、`credit`、`feedback`、`resource`、`audit`、`platform` 六个包组织；前端是 `core.js` + 四个域脚本。
 - 测试类：`WorkflowIntegrationTest`、`FeedbackRegressionIntegrationTest`、`RequestValidationTest`、`RouteSnapshotTest`。
 
 ---
@@ -145,7 +145,7 @@ study-room/
 | `docx/系统说明.md` | 运行、范围、架构、规则、测试与演示 |
 | `docx/设计报告.md` | 架构、数据、状态机、模块、接口概览、需求追踪 |
 | `docx/接口与关键设计说明书.md` | 44 个接口的契约与关键写接口详述 |
-| `docx/架构确认与决策记录.md` | Q-01～Q-13、ADR-01～06、签字与日期 |
+| `docx/架构确认与决策记录.md` | Q-01～Q-13、ADR-01～07、签字与日期 |
 | `docx/分阶段实现与测试计划.md` | S0～S4、S8、S9 阶段、风险与退出条件 |
 | `docx/智慧自习室预约与管理系统测试报告.md` | 120 条用例的执行记录与证据 |
 | `docx/测试用例表.md` | 30 条关键 TC 的场景、预期、确认人与证据 |

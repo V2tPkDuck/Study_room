@@ -2,8 +2,10 @@ package studyroom.feedback;
 
 import java.time.*;
 import java.util.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import studyroom.platform.AuditEvent;
 import studyroom.platform.IdentityService;
 import studyroom.platform.Store;
 import static studyroom.platform.BusinessException.require;
@@ -16,12 +18,15 @@ public class ComplaintService {
     private final IdentityService identity;
     private final Clock clock;
     private final FeedbackRepository feedback;
+    private final ApplicationEventPublisher events;
 
-    public ComplaintService(Store db, IdentityService identity, Clock clock, FeedbackRepository feedback) {
+    public ComplaintService(Store db, IdentityService identity, Clock clock, FeedbackRepository feedback,
+            ApplicationEventPublisher events) {
         this.db = db;
         this.identity = identity;
         this.clock = clock;
         this.feedback = feedback;
+        this.events = events;
     }
 
     public List<Map<String, Object>> complaints(boolean admin) {
@@ -39,7 +44,8 @@ public class ComplaintService {
         var now = LocalDateTime.now(clock);
         long result = feedback.insertComplaint(id(user, "id"), input.reservationId(),
                 input.topic().trim(), input.content(), now);
-        identity.audit((String) user.get("username"), "COMPLAINT", "COMPLAINT", result, input.topic());
+        events.publishEvent(new AuditEvent((String) user.get("username"), "COMPLAINT", "COMPLAINT", result,
+                input.topic()));
         return result;
     }
 
@@ -53,7 +59,8 @@ public class ComplaintService {
         require(id(user, "id") == id(c, "user_id"), 403, "只能撤回自己的投诉");
         require("PENDING".equals(c.get("status")), 409, "只有“待处理”的投诉可以撤回");
         feedback.withdraw(complaint, LocalDateTime.now(clock));
-        identity.audit((String) user.get("username"), "WITHDRAW_COMPLAINT", "COMPLAINT", complaint, "学生撤回");
+        events.publishEvent(new AuditEvent((String) user.get("username"), "WITHDRAW_COMPLAINT", "COMPLAINT",
+                complaint, "学生撤回"));
     }
 
     /**
@@ -68,7 +75,7 @@ public class ComplaintService {
         require(Set.of("PENDING", "PROCESSING").contains(c.get("status")),
                 409, "已解决或已撤回的投诉不能再处理");
         feedback.reply(complaint, input.status(), input.reply(), id(admin, "id"), LocalDateTime.now(clock));
-        identity.audit((String) admin.get("username"), "REPLY_COMPLAINT", "COMPLAINT", complaint,
-                "状态：" + input.status());
+        events.publishEvent(new AuditEvent((String) admin.get("username"), "REPLY_COMPLAINT", "COMPLAINT",
+                complaint, "状态：" + input.status()));
     }
 }

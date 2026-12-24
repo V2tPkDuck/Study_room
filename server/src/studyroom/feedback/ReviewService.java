@@ -2,8 +2,10 @@ package studyroom.feedback;
 
 import java.time.*;
 import java.util.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import studyroom.platform.AuditEvent;
 import studyroom.platform.IdentityService;
 import studyroom.platform.Store;
 import static studyroom.platform.BusinessException.require;
@@ -16,12 +18,15 @@ public class ReviewService {
     private final IdentityService identity;
     private final Clock clock;
     private final FeedbackRepository feedback;
+    private final ApplicationEventPublisher events;
 
-    public ReviewService(Store db, IdentityService identity, Clock clock, FeedbackRepository feedback) {
+    public ReviewService(Store db, IdentityService identity, Clock clock, FeedbackRepository feedback,
+            ApplicationEventPublisher events) {
         this.db = db;
         this.identity = identity;
         this.clock = clock;
         this.feedback = feedback;
+        this.events = events;
     }
 
     @Transactional
@@ -34,7 +39,7 @@ public class ReviewService {
 
         long result = feedback.insertReview(id(user, "id"), input.reservationId(), input.rating(),
                 input.content(), LocalDateTime.now(clock));
-        identity.audit((String) user.get("username"), "REVIEW", "REVIEW", result, "提交评价");
+        events.publishEvent(new AuditEvent((String) user.get("username"), "REVIEW", "REVIEW", result, "提交评价"));
         return result;
     }
 
@@ -51,6 +56,7 @@ public class ReviewService {
         var admin = identity.admin();
         feedback.requireReview(review);
         feedback.setVisible(review, visible);
-        identity.audit((String) admin.get("username"), "MODERATE_REVIEW", "REVIEW", review, "可见：" + visible);
+        events.publishEvent(new AuditEvent((String) admin.get("username"), "MODERATE_REVIEW", "REVIEW", review,
+                "可见：" + visible));
     }
 }
