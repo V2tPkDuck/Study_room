@@ -90,7 +90,7 @@ async function loadSeats() {
         <div class="panel-head">
           <div>
             <h2>${escapeHtml(room.name)}</h2>
-            <p class="muted small window-hint">当前时段：${stamp(state.start)} — ${stamp(state.end)}，座位状态按此时段计算</p>
+            <p class="muted small window-hint">当前时段：${stamp(state.start)} — ${stamp(state.end)}，座位状态按此时段计算；黄色“使用中”表示此刻正在使用</p>
           </div>
           <span class="muted small">${matches.length} 个符合条件 · 座位位置保持不变</span>
         </div>
@@ -102,13 +102,17 @@ async function loadSeats() {
               // 被筛掉的座位保留占位，后面的座位不会因为筛选而移动编号/位置。
               return '<button type="button" class="seat filtered" disabled aria-hidden="true"></button>';
             }
-            const cls = s.state === '维护中' ? 'disabled'
-              : s.state === '已预约' ? 'booked'
-              : s.state === '使用中' ? 'inuse' : '';
+            const disabledSeat = s.state === '维护中';
+            const inUseNow = !disabledSeat && Number(s.occupied) > 0;
+            const cls = disabledSeat ? 'disabled'
+              : inUseNow ? 'inuse'
+              : s.state === '已预约' ? 'booked' : '';
+            const stateLabel = disabledSeat ? seatStateName(s.state)
+              : inUseNow ? '使用中' : seatStateName(s.state);
             return `<button type="button" class="seat ${cls} ${s.id === Number(state.selected) ? 'selected' : ''}"
               data-action="pick-seat" data-id="${s.id}" ${s.bookable ? '' : 'disabled'}>
               <span>${escapeHtml(s.code)}</span>
-              <small>${escapeHtml(seatStateName(s.state))}${s.has_power ? ' · 电源' : ''}</small>
+              <small>${escapeHtml(stateLabel)}${s.has_power ? ' · 电源' : ''}</small>
             </button>`;
           }).join('')}
         </div>
@@ -118,7 +122,7 @@ async function loadSeats() {
           <span><i class="inuse"></i>使用中</span>
           <span><i class="disabled"></i>停用</span>
         </div>
-        <p class="legend-note">“停用”表示管理员在“自习室与座位”中关闭了该座位或自习室，不是临时维修。</p>
+        <p class="legend-note">“停用”表示管理员在“自习室与座位”中关闭了该座位或自习室，不是临时维修；“使用中”按当前时刻标记，是否能预约仍按所选时段计算。</p>
       </section>
       <aside class="panel booking-aside">
         <h3>${isAdmin() ? '座位详情' : '本次预约'}</h3>
@@ -301,4 +305,3 @@ registerActions({
       });
   }
 });
-

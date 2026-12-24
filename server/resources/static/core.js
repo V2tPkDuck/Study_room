@@ -177,8 +177,9 @@ function showLogin() {
         <h1>智慧自习室预约与管理系统</h1>
         <p class="muted">软件工程课程 Demo</p>
         <form id="auth-form">
-          ${field('账号', 'username', '', 'text', 'required autocomplete="username"')}
+          ${field('账号', 'username', '', 'text', 'required autocomplete="username" autofocus')}
           ${field('密码', 'password', '', 'password', 'required autocomplete="current-password"')}
+          <label class="check auth-show-password"><input type="checkbox" id="show-password"> 显示密码</label>
           <p class="error" id="auth-error" role="alert"></p>
           <button class="button primary" type="submit">登录</button>
         </form>
@@ -190,6 +191,11 @@ function showLogin() {
         </div>
       </section>
     </main>`;
+
+  $('#show-password').onchange = event => {
+    $('#f-password').type = event.target.checked ? 'text' : 'password';
+  };
+  $('#f-username').focus();
 
   $('#auth-form').onsubmit = async event => {
     event.preventDefault();
