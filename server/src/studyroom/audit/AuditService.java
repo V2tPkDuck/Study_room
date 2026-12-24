@@ -1,9 +1,11 @@
-package studyroom.platform;
+package studyroom.audit;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.*;
 import org.springframework.stereotype.Service;
+import studyroom.platform.AuditEvent;
+import studyroom.platform.Store;
 
 /** Sole writer and reader of audit_logs. */
 @Service
@@ -16,9 +18,10 @@ public class AuditService {
         this.clock = clock;
     }
 
-    public void audit(String actor, String action, String type, Long id, String detail) {
+    public void record(AuditEvent event) {
         db.update("INSERT INTO audit_logs(actor,action,target_type,target_id,detail,created_at) VALUES(?,?,?,?,?,?)",
-                actor, action, type, id, detail, LocalDateTime.now(clock));
+                event.actor(), event.action(), event.targetType(), event.targetId(), event.detail(),
+                LocalDateTime.now(clock));
     }
 
     public List<Map<String, Object>> recent() {

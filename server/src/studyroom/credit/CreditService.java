@@ -2,8 +2,10 @@ package studyroom.credit;
 
 import java.time.*;
 import java.util.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import studyroom.platform.AuditEvent;
 import studyroom.platform.IdentityService;
 import studyroom.platform.PolicyService;
 import studyroom.platform.Store;
@@ -26,14 +28,16 @@ public class CreditService {
     private final IdentityService identity;
     private final PolicyService policy;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     public CreditService(Store db, CreditRepository credit, IdentityService identity,
-            PolicyService policy, Clock clock) {
+            PolicyService policy, Clock clock, ApplicationEventPublisher events) {
         this.db = db;
         this.credit = credit;
         this.identity = identity;
         this.policy = policy;
         this.clock = clock;
+        this.events = events;
     }
 
     /** Deadline used by booking creation; {@code null} means no restriction. */
@@ -64,7 +68,7 @@ public class CreditService {
     public void record(long userId, long reservationId, String source, String reason, String actor) {
         var now = LocalDateTime.now(clock);
         long violation = credit.insertViolation(userId, reservationId, source, reason, actor, now);
-        identity.audit(actor, "VIOLATION", "VIOLATION", violation, reason);
+        events.publishEvent(new AuditEvent(actor, "VIOLATION", "VIOLATION", violation, reason));
 
         var p = policy.current();
         long count = credit.countActiveViolations(userId);
@@ -89,7 +93,8 @@ public class CreditService {
         var v = credit.violation(violationId);
         require(!flag(v, "revoked"), 409, "记录已撤销");
         credit.revokeViolation(violationId, reason);
-        identity.audit((String) admin.get("username"), "REVOKE_VIOLATION", "VIOLATION", violationId, reason);
+        events.publishEvent(new AuditEvent((String) admin.get("username"), "REVOKE_VIOLATION", "VIOLATION",
+                violationId, reason));
         recalculateAutomaticBlacklist(id(v, "user_id"), (String) admin.get("username"));
     }
 
@@ -109,8 +114,8 @@ public class CreditService {
         credit.releaseActiveAutomaticBlacklist(userId, now, actor,
             "有效违约降为 " + count + " 次，未达阈值，自动解除");
         identity.setBlacklistUntil(userId, credit.latestActiveBlacklistEnd(userId, now));
-        identity.audit(actor, "RELEASE_BLACKLIST", "BLACKLIST", userId,
-            "撤销违约后自动解除（有效违约 " + count + " 次）");
+        events.publishEvent(new AuditEvent(actor, "RELEASE_BLACKLIST", "BLACKLIST", userId,
+            "撤销违约后自动解除（有效违约 " + count + " 次）"));
     }
 
     /**
@@ -126,7 +131,8 @@ public class CreditService {
         var end = now.plusDays(input.days());
         long record = credit.insertBlacklist(userId, input.reason(), now, end, (String) admin.get("username"));
         extendBlacklistUntil(userId, end);
-        identity.audit((String) admin.get("username"), "BLACKLIST", "BLACKLIST", record, input.reason());
+        events.publishEvent(new AuditEvent((String) admin.get("username"), "BLACKLIST", "BLACKLIST", record,
+                input.reason()));
         return record;
     }
 
@@ -143,7 +149,8 @@ public class CreditService {
         var now = LocalDateTime.now(clock);
         credit.releaseActiveBlacklist(userId, now, (String) admin.get("username"), reason);
         identity.setBlacklistUntil(userId, credit.latestActiveBlacklistEnd(userId, now));
-        identity.audit((String) admin.get("username"), "RELEASE_BLACKLIST", "BLACKLIST", userId, reason);
+        events.publishEvent(new AuditEvent((String) admin.get("username"), "RELEASE_BLACKLIST", "BLACKLIST",
+                userId, reason));
     }
 
     /** FR-19: blacklist history of one student. */
@@ -164,7 +171,7 @@ public class CreditService {
         var end = now.plusDays(days);
         long record = credit.insertBlacklist(userId, reason, now, end, actor);
         extendBlacklistUntil(userId, end);
-        identity.audit(actor, "BLACKLIST", "BLACKLIST", record, reason);
+        events.publishEvent(new AuditEvent(actor, "BLACKLIST", "BLACKLIST", record, reason));
     }
 
     /** {@code app_users.blacklist_until} is written only by IdentityService. */

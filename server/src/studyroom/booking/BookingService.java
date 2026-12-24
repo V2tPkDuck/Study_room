@@ -2,9 +2,11 @@ package studyroom.booking;
 
 import java.time.*;
 import java.util.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import studyroom.credit.CreditService;
+import studyroom.platform.AuditEvent;
 import studyroom.platform.BusinessException;
 import studyroom.platform.IdentityService;
 import studyroom.platform.PolicyService;
@@ -25,10 +27,11 @@ public class BookingService {
     private final PolicyService policyService;
     private final SeatQueryService seatQuery;
     private final ReservationRepository reservations;
+    private final ApplicationEventPublisher events;
 
     public BookingService(Store db, IdentityService identity, Clock clock, CreditService credit,
             PolicyService policyService, SeatQueryService seatQuery,
-            ReservationRepository reservations) {
+            ReservationRepository reservations, ApplicationEventPublisher events) {
         this.db = db;
         this.identity = identity;
         this.clock = clock;
@@ -36,6 +39,7 @@ public class BookingService {
         this.policyService = policyService;
         this.seatQuery = seatQuery;
         this.reservations = reservations;
+        this.events = events;
     }
 
     @Transactional
@@ -74,8 +78,8 @@ public class BookingService {
                 409, "你已有重叠时段的预约");
 
         long booking = reservations.insert(id(user, "id"), input.seatId(), start, end, now);
-        identity.audit((String) user.get("username"), "BOOK", "RESERVATION", booking,
-                "创建预约：" + start + " ~ " + end);
+        events.publishEvent(new AuditEvent((String) user.get("username"), "BOOK", "RESERVATION", booking,
+                "创建预约：" + start + " ~ " + end));
         return reservations.view(booking);
     }
 
@@ -128,7 +132,7 @@ public class BookingService {
             }
             default -> throw new BusinessException(400, "未知操作");
         }
-        identity.audit((String) user.get("username"), action.toUpperCase(Locale.ROOT),
-                "RESERVATION", booking, "状态从 " + status + " 流转");
+        events.publishEvent(new AuditEvent((String) user.get("username"), action.toUpperCase(Locale.ROOT),
+                "RESERVATION", booking, "状态从 " + status + " 流转"));
     }
 }

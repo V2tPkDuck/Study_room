@@ -3,9 +3,11 @@ package studyroom.resource;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import studyroom.platform.AuditEvent;
 import studyroom.platform.IdentityService;
 import studyroom.platform.Store;
 import static studyroom.platform.BusinessException.require;
@@ -18,12 +20,15 @@ public class UserAdminService {
     private final IdentityService identity;
     private final PasswordEncoder passwords;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
-    public UserAdminService(Store db, IdentityService identity, PasswordEncoder passwords, Clock clock) {
+    public UserAdminService(Store db, IdentityService identity, PasswordEncoder passwords, Clock clock,
+            ApplicationEventPublisher events) {
         this.db = db;
         this.identity = identity;
         this.passwords = passwords;
         this.clock = clock;
+        this.events = events;
     }
 
     public List<Map<String, Object>> users(String query) {
@@ -42,7 +47,8 @@ public class UserAdminService {
         var now = LocalDateTime.now(clock);
         long userId = identity.createStudent(input.username(), input.displayName().trim(),
                 passwords.encode(input.password()), now);
-        identity.audit((String) admin.get("username"), "CREATE_USER", "USER", userId, input.username());
+        events.publishEvent(new AuditEvent((String) admin.get("username"), "CREATE_USER", "USER", userId,
+                input.username()));
         return userId;
     }
 
@@ -53,7 +59,7 @@ public class UserAdminService {
         identity.user(userId);
         require(id(admin, "id") != userId || input.enabled(), 400, "不能停用当前登录账号");
         identity.updateProfile(userId, input.displayName().trim(), input.enabled());
-        identity.audit((String) admin.get("username"), "UPDATE_USER", "USER", userId,
-                "修改资料/启停账号：" + input.enabled());
+        events.publishEvent(new AuditEvent((String) admin.get("username"), "UPDATE_USER", "USER", userId,
+                "修改资料/启停账号：" + input.enabled()));
     }
 }
